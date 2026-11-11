@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lawha browser checks</title><style>body{font:14px system-ui;margin:20px}iframe{width:1280px;height:850px;border:1px solid #ddd}pre{white-space:pre-wrap}</style></head><body><h1>Lawha browser checks</h1><pre id="result">Running…</pre><iframe src="../index.html" title="Actual Lawha app"></iframe><script>
+const frame=document.querySelector('iframe');
+frame.addEventListener('load',async()=>{
+const w=frame.contentWindow,d=frame.contentDocument,results=[];
+const check=(name,value)=>{results.push((value?'PASS ':'FAIL ')+name);console.log((value?'PASS ':'FAIL ')+name);if(!value)throw new Error(name);};
+const wait=()=>new Promise(resolve=>setTimeout(resolve,650));
+try{
+if(w.localStorage.getItem('lawha:v2'))throw new Error('Tests require a fresh browser context; existing designs will not be touched.');
+check('Seven template choices',d.querySelectorAll('[data-template]').length===7);
+check('Arabic-first canvas',d.getElementById('paper').dir==='rtl');
+d.querySelector('[data-filter=education]').click();check('Education filter',d.querySelectorAll('[data-template]').length===2);
+d.querySelector('[data-filter=all]').click();const search=d.getElementById('template-search');search.value='clinic';search.dispatchEvent(new w.Event('input',{bubbles:true}));check('Template search',d.querySelectorAll('[data-template]').length===1);search.value='';search.dispatchEvent(new w.Event('input',{bubbles:true}));
+d.querySelector('[data-template=clinic]').click();check('Clinic template applies',d.getElementById('canvas-label').textContent==='Clinic');
+d.querySelector('[data-panel=content]').click();const name=d.getElementById('edit-name');name.value='اختبار العيادة';name.dispatchEvent(new w.Event('input',{bubbles:true}));await wait();check('Content field updates live canvas',d.querySelector('.teacher-name').textContent==='اختبار العيادة');
+const before=d.querySelectorAll('.poster-group').length;d.querySelector('[data-action=add-group]').click();check('Add schedule group',d.querySelectorAll('.poster-group').length===before+1);d.getElementById('undo').click();check('Undo group addition',d.querySelectorAll('.poster-group').length===before);d.getElementById('redo').click();check('Redo group addition',d.querySelectorAll('.poster-group').length===before+1);
+d.querySelector('[data-theme=mist]').click();check('Palette applies',d.getElementById('palette-label').textContent==='Coastal blue');
+d.querySelector('[data-layout=grid]').click();check('Two-column layout',d.querySelector('.poster-groups').classList.contains('grid'));
+const orientation=d.getElementById('orientation');orientation.value='landscape';orientation.dispatchEvent(new w.Event('change',{bubbles:true}));check('Landscape paper geometry',parseInt(d.getElementById('paper').style.width)>parseInt(d.getElementById('paper').style.height));
+d.getElementById('preview').click();check('Clean preview disables editing',d.querySelector('[data-edit]').getAttribute('contenteditable')==='false');d.getElementById('preview').click();
+const stored=JSON.parse(w.localStorage.getItem('lawha:v2'));check('Original v2 storage key and schema retained',stored.v===2&&stored.name==='اختبار العيادة');
+d.getElementById('help').click();check('Help opens',d.getElementById('help-dialog').open);d.querySelector('.dialog-done').click();
+frame.style.width='390px';await wait();check('Mobile page has no horizontal overflow',d.documentElement.scrollWidth<=390);check('Mobile templates follow canvas',d.querySelector('.library-panel').getBoundingClientRect().top>d.querySelector('.workspace').getBoundingClientRect().top);check('QR rendered',!!d.querySelector('.poster-qr svg'));
+console.log('ALL BROWSER CHECKS PASSED');results.push('ALL BROWSER CHECKS PASSED');
+}catch(error){console.error(error.message);results.push('ERROR '+error.message);}finally{document.getElementById('result').textContent=results.join('\n');}
+});
+</script></body></html>
