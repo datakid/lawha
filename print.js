@@ -2,7 +2,14 @@ const initial=settings.map(s=>({...s})),dialogBox=$('#settings')
 function pageLabel(){const p=pages[index];return `${index+1} / ${pages.length}`+(p?.first?` · Rows ${p.first}–${p.last} · Cols ${p.from+1}–${p.to}`:'')+(warning?' · '+warning:'')}
 function ink(l,p){return l.inv?(theme===2?'#141420':'#ffffff'):l.accent?p[3]:p[2]}
 function paintLine(c,l,p){
- const rtl=/^[\u0590-\u08ff]/.test(l.t.replace(/^[•\s]+/,''));c.fillStyle=ink(l,p);c.font=font(l.s,l.serif);c.direction=rtl?'rtl':'ltr';c.textAlign=rtl?'right':'left';c.fillText(l.t,l.x+(rtl?l.w:0),l.y+l.s*.8,l.w)
+ const rtl=isRTL(l.t),base=font(l.s,l.serif);c.fillStyle=ink(l,p);c.font=base;c.direction=rtl?'rtl':'ltr';c.textAlign=rtl?'right':'left'
+ const x=l.x+(rtl?l.w:0),y=l.y+l.s*.8
+ if(!l.runs)return c.fillText(l.t,x,y,l.w)
+ c.save();c.translate(x,y)
+ const widths=l.runs.map(run=>{c.font=(run.bold?'bold ':'')+base;return c.measureText(run.text).width})
+ c.scale(Math.min(1,l.w/widths.reduce((a,b)=>a+b,0)),1)
+ l.runs.forEach((run,i)=>{c.font=(run.bold?'bold ':'')+base;c.fillText(run.text,0,0);c.translate(widths[i]*(rtl?-1:1),0)})
+ c.restore()
 }
 function composition(i){
  const item=pages[i],palette=palettes[theme],boxes=[],lines=[]
@@ -44,8 +51,11 @@ function exportPdf(ids){
     const ctx=c.getContext('2d');ctx.scale(k,k);paintLine(ctx,{...l,x:0,y:l.s*.22,inv:false,accent:false},[null,null,l.color]);pdf.addImage(c,'PNG',l.x/2,(l.y-l.s*.22)/2,c.width/k/2,c.height/k/2)
    }else{
     pdf.setFont(l.serif?'times':'helvetica','normal');pdf.setFontSize(l.s/2);pdf.setTextColor(l.color)
-    const stretch=Math.min(1,l.w/(2*pdf.getTextWidth(l.t)))
-    pdf.text(l.t,l.x/2,(l.y+l.s*.8)/2,{horizontalScale:stretch})
+    const runs=l.runs||[{text:l.t}],face=l.serif?'times':'helvetica'
+    const widths=runs.map(run=>{pdf.setFont(face,run.bold?'bold':'normal');return pdf.getTextWidth(run.text)})
+    const total=widths.reduce((a,b)=>a+b,0),stretch=Math.min(1,l.w/(2*total))
+    let x=l.x/2+(isRTL(l.t)?l.w/2-total*stretch:0)
+    runs.forEach((run,i)=>{pdf.setFont(face,run.bold?'bold':'normal');pdf.text(run.text,x,(l.y+l.s*.8)/2,{horizontalScale:stretch});x+=widths[i]*stretch})
    }
   }
  })

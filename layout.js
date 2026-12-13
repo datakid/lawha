@@ -20,9 +20,9 @@ function documentLayout(a,section){
  a.forEach((raw,i)=>{
   if(!raw){y+=opt.size*(compact?.55:1.1);return}
   const sub=/^#{2,6}\s/.test(raw),title=!sub&&(/^#\s/.test(raw)||(!i&&!/^[-*]\s/.test(raw))),s=opt.size*2*(title?(compact?1.55:2.3):sub?1.45:1),serif=(title||sub)&&!plain,leading=s*(compact?1.16:1.34)
-  const lines=wrap(clean(raw),w,s,serif)
+  const lines=richWrap(clean(raw),w,s,serif)
   if(p.lines.length&&y+Math.min(2,lines.length)*leading+((title||sub)&&i<a.length-1?opt.size*3:0)>end)start()
-  for(let t of lines){if(y+s>end)start();p.lines.push({t,x,y,s,w,serif,accent:sub&&!plain});y+=leading}
+  for(let line of lines){if(y+s>end)start();p.lines.push({...line,x,y,s,w,serif,accent:sub&&!plain});y+=leading}
   y+=compact?3:8
  })
 }

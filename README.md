@@ -4,6 +4,16 @@ Open `index.html` from the full folder or a static server. No build, account or 
 
 One edited draft (text, mode and theme) stays in localStorage under `lawha.text.v1`, not synced. Page options are per mode for this session only. Untouched examples switch with mode; edited text follows you. Paste button replaces editor content. Clear and loading examples change the saved draft.
 
+## Office to PDF
+
+Choose Office to PDF on `/index.html` or drop one .docx, .pptx or .xlsx file anywhere. `office.js` processes it in memory, without changing the saved editor draft. Check the extracted text, then download. For characters outside the direct PDF font range, use Print → Save as PDF with browser fonts. Neither route intentionally rasterizes Office text. ATS behavior depends on the receiving software. No data is posted or persisted by the converter.
+
+The converter reflows Word paragraphs and explicit breaks, slide text in shape order and visible worksheets with formatted cached values. It does not reproduce Office layouts, calculate formulas, run OCR or include images or charts. Check contact information, reading order, symbols and dates. Encrypted files are unsupported. Limit: 20 MiB input; expanded content, worksheet ranges and preview size are also bounded. Local libraries added: SheetJS CE 0.20.3 and jsPDF-AutoTable 5.0.2.
+
+## Quick editing
+
+`editor.js` adds inline **bold** (Ctrl/Cmd+B), heading and list toggles, and session-only Auto/LTR/RTL direction. The source stays plain text with visible markers. Select lines to format several at once. Page/slide breaks are in the toolbar. `workspace.css` styles these controls. Test Office input with representative résumés, tables and multilingual samples; verify selection and copy order in a PDF reader before relying on extraction.
+
 ## Workflow
 
 - Document: `#` and `##` headings, `-` bullets, editable DOCX and ODT. Use Page break or Ctrl/Cmd+Enter. Standalone `---` or `***` (three or more) work in Document, Slides and PDF. Empty sections are ignored. DOCX includes page geometry and explicit page breaks; natural wrapping and pagination depend on Office.
