@@ -36,18 +36,35 @@ function draw(canvas,i,bg=false,small=false){
  if(slide)c.drawImage(slideCanvas(i,true,small),slide.x,slide.y,slide.w,slide.h)
  if(!bg)for(const l of lines)paintLine(c,{...l,inv:false,accent:false},[null,null,l.color])
 }
-function exportPdf(ids){
+async function exportPdf(ids){
+ const box=$('#pdfJob'),meter=$('#pdfMeter'),label=$('#pdfState')
+ if(ids.length>500)throw new RangeError('Select up to 500 PDF pages at a time in Page setup.')
+ meter.max=ids.length;meter.value=0
+ $('#pdfCancel').onclick=()=>box.close()
+ box.showModal()
+ let tick=0,pixels=0
+ try{
  const format=[paperW/2,paperH/2],orientation=opt.orientation,pdf=new window.jspdf.jsPDF({unit:'pt',format,orientation,compress:true,putOnlyUsedFonts:true})
  pdf.setProperties({title:clean(input.value.split('\n')[0]).slice(0,100),creator:'Lawha'})
- ids.forEach((i,j)=>{
+ async function yieldPage(j){
+  label.textContent=`Building page ${j+1} of ${ids.length}…`;meter.value=j
+  await new Promise(resolve=>setTimeout(resolve,12))
+  if(!box.open)throw new DOMException('Cancelled','AbortError')
+  tick=performance.now()
+ }
+ for(const [j,i] of ids.entries()){
+  if(!j||performance.now()-tick>55)await yieldPage(j)
   if(j)pdf.addPage(format,orientation)
   const {boxes,lines,slide}=composition(i)
   for(const [x,y,w,h,color] of boxes){pdf.setFillColor(color);pdf.rect(x/2,y/2,w/2,h/2,'F')}
   if(slide)pdf.addImage(slideCanvas(i,true).toDataURL('image/jpeg',.94),'JPEG',slide.x/2,slide.y/2,slide.w/2,slide.h/2)
   for(const l of lines){
    if(!l.t)continue
+   if(performance.now()-tick>70)await yieldPage(j)
    if(/[^\x20-\x7e\xa0-\xff•–—“”‘’…]/.test(l.t)){
     const c=document.createElement('canvas'),k=Math.min(6,Math.max(1,56/l.s));c.width=Math.ceil(l.w*k);c.height=Math.ceil(l.s*1.6*k)
+    pixels+=c.width*c.height
+    if(pixels>100000000)throw new RangeError('Too much rasterized text. Select fewer pages or use Print → Save as PDF.')
     const ctx=c.getContext('2d');ctx.scale(k,k);paintLine(ctx,{...l,x:0,y:l.s*.22,inv:false,accent:false},[null,null,l.color]);pdf.addImage(c,'PNG',l.x/2,(l.y-l.s*.22)/2,c.width/k/2,c.height/k/2)
    }else{
     pdf.setFont(l.serif?'times':'helvetica','normal');pdf.setFontSize(l.s/2);pdf.setTextColor(l.color)
@@ -58,8 +75,12 @@ function exportPdf(ids){
     runs.forEach((run,i)=>{pdf.setFont(face,run.bold?'bold':'normal');pdf.text(run.text,x,(l.y+l.s*.8)/2,{horizontalScale:stretch});x+=widths[i]*stretch})
    }
   }
- })
+ }
+ meter.value=ids.length;label.textContent='Finalizing PDF…'
+ await new Promise(resolve=>setTimeout(resolve,20))
+ if(!box.open)throw new DOMException('Cancelled','AbortError')
  return pdf.output('blob')
+ }finally{box.close()}
 }
 function selection(){
  const raw=$('#range').value.trim();if(!raw)return pages.map((_,i)=>i)
@@ -108,7 +129,7 @@ function preparePrint(ids){
   for(const [x,y,width,height,fill] of boxes)node('rect',{x,y,width,height,fill},root)
   if(slide)node('image',{href:slideCanvas(i,true).toDataURL('image/jpeg',.93),x:slide.x,y:slide.y,width:slide.w,height:slide.h},root)
   for(const l of lines){
-   const text=node('text',{x:l.x+(isRTL(l.t)?l.w:0),y:l.y+l.s*.8,direction:isRTL(l.t)?'rtl':'ltr',fill:l.color,'font-family':l.serif?'Georgia, Times New Roman, serif':'Arial, sans-serif','font-size':l.s,'xml:space':'preserve'},root)
+   const text=node('text',{x:l.x+(isRTL(l.t)?l.w:0),y:l.y+l.s*.8,direction:isRTL(l.t)?'rtl':'ltr',fill:l.color,'font-family':l.serif?'Tinos, serif':'Arimo, sans-serif','font-size':l.s,'xml:space':'preserve'},root)
    for(const run of l.runs||[{text:l.t}])node('tspan',{'font-weight':run.bold?'bold':'normal'},text).textContent=run.text
   }
  }

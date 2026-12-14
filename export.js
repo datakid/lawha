@@ -17,6 +17,10 @@ async function checkOutput(blob,format,count){
  if(!blob?.size)throw Error('Empty output')
  if(format==='PDF'){
   if(!(await blob.slice(0,5).text()).startsWith('%PDF-')||!(await blob.slice(-128).text()).includes('%%EOF'))throw Error('Incomplete PDF')
+  const pdf=await import('./lib/reader.mjs')
+  pdf.GlobalWorkerOptions.workerSrc=new URL('lib/pdf.worker.min.mjs',document.baseURI).href
+  const task=pdf.getDocument({data:await blob.arrayBuffer(),isEvalSupported:false})
+  try{const doc=await task.promise;if(doc.numPages!==count)throw Error('Page count mismatch')}finally{await task.destroy()}
   return
  }
  const archive=await JSZip.loadAsync(await blob.arrayBuffer())
@@ -27,6 +31,14 @@ async function checkOutput(blob,format,count){
   const doc=new DOMParser().parseFromString(data,'application/xml')
   if(doc.querySelector('parsererror'))throw Error('Invalid output: '+path)
  }
+}
+function packageFile(open){
+ return new Promise((resolve,reject)=>{
+  const worker=new Worker('package.js')
+  worker.onmessage=({data})=>{worker.terminate();if(data.error)reject(new RangeError(data.error));else resolve(data.blob)}
+  worker.onerror=()=>{worker.terminate();reject(new Error('Packaging worker stopped'))}
+  worker.postMessage({mode,rows,input:{value:input.value,dir:input.dir},theme,palettes,opt,paperW,paperH,margin,open})
+ })
 }
 let exporting=false
 async function download(ids,markdown=false){
@@ -39,10 +51,10 @@ async function download(ids,markdown=false){
  exporting=true
  notify('Preparing '+f+'…')
  try{
-  const blob=markdown?new Blob([input.value],{type:'text/markdown;charset=utf-8'}):await (ids?exportPdf(ids):fmt===1?openFile():mode===2?slidesFile():officeFile())
-  if(!markdown)await checkOutput(blob,f,count)
+  const blob=markdown?new Blob([input.value],{type:'text/markdown;charset=utf-8'}):await (ids?exportPdf(ids):mode!==2?packageFile(fmt===1):fmt===1?openFile():slidesFile())
+  if(!markdown)await checkOutput(blob,f,ids?.length||count)
   const a=document.createElement('a')
   a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove()
   setTimeout(()=>URL.revokeObjectURL(a.href),60000);notify(f+' ready')
- }catch(e){notify(e instanceof RangeError?e.message:'Could not create '+f+'. Try a smaller file or a different format.');console.error(e)}finally{exporting=false}
+ }catch(e){if(e.name==='AbortError')return notify('Export cancelled');notify(e instanceof RangeError?e.message:'Could not create '+f+'. Try a smaller file or a different format.');console.error(e)}finally{exporting=false}
 }

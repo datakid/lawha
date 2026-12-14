@@ -39,6 +39,7 @@ function markLines(type){
  }).join('\n')
  applyEdit(a,b,result,s===input.selectionEnd?a+result.length:a,a+result.length)
 }
+if(typeof document!=='undefined'){
 $('#bullets').onclick=()=>markLines('bullet')
 $('#numbered').onclick=()=>markLines('number')
 $('#bold').onclick=()=>{
@@ -58,3 +59,5 @@ $('#direction').onclick=()=>{
  $('#direction small').textContent=label;$('#direction').title='Text direction: '+label
  render();input.focus()
 }
+}
+const clean=t=>t.trim().replace(/^#{1,6}\s+/,'').replace(/^[-*]\s+/,'• ')
