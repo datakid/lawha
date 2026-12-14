@@ -21,7 +21,7 @@ function composition(i){
  }else{
   boxes.push([0,0,paperW,paperH,palette[1]])
   if(item.rule)boxes.push([margin+12,margin+6,85,6,palette[3]])
-  for(const b of item.bands||[])boxes.push([b.x,b.y,b.w,b.h,b.inv?palette[3]:b.odd?['#fffaf1','#fafdfa','#252f51','#f2f2f2'][theme]:palette[1]])
+  for(const b of item.bands||[])boxes.push([b.x,b.y,b.w,b.h,b.inv?palette[3]:b.odd?['#fffaf1','#fafdfa','#252f51','#f2f2f2','#f1edff'][theme]:palette[1]])
   for(const l of item.lines)lines.push({...l,color:ink(l,palette)})
  }
  if(opt.number)lines.push({x:paperW/2-22,y:paperH-margin-29,w:100,s:18,t:`${i+1} / ${pages.length}`,color:slide?'#222222':palette[2]})
@@ -77,7 +77,7 @@ function proof(){
  $('#sheetInfo').textContent=pages.length?`${index+1} / ${pages.length}`:'No pages'
  $('#back').disabled=!index;$('#forward').disabled=index>=pages.length-1
  const ids=selection();$('#print').disabled=$('#makePDF').disabled=!ids.length
- $('#status').textContent=!pages.length?'Add text to preview.':!ids.length?'Enter valid pages, e.g. 1-2.':warning||`${ids.length} page${ids.length===1?'':'s'} selected`
+ $('#status').textContent=!pages.length?'Add text to preview.':!ids.length?'Enter valid pages, e.g. 1-2.':warning||(/[^\x09\x0a\x0d\x20-\x7e\xa0-\xff•–—“”‘’…]/.test(input.value)?'Some lines will be images in direct PDF. Try Print → Save as PDF for selectable text.':`${ids.length} page${ids.length===1?'':'s'} selected`)
 }
 function openSetup(){
  $('#range').value='';all('[data-for]').forEach(el=>el.hidden=!el.dataset.for.includes(String(mode)))
@@ -94,7 +94,25 @@ for(const key in defaults){const el=$('#'+key);el.onchange=()=>{
 $('#back').onclick=()=>{show(index-1);proof()};$('#forward').onclick=()=>{show(index+1);proof()}
 $('#makePDF').onclick=()=>{const ids=selection();if(!ids.length)return;dialogBox.close();download(ids)}
 const printStyle=document.createElement('style');document.head.append(printStyle)
-function preparePrint(ids){const out=$('#printout');out.replaceChildren();printStyle.textContent=`@page{size:${paperW/2}pt ${paperH/2}pt;margin:0}`;for(const i of ids){const c=document.createElement('canvas');draw(c,i);out.append(c)}}
+function preparePrint(ids){
+ const out=$('#printout');out.replaceChildren()
+ printStyle.textContent=`@page{size:${paperW/2}pt ${paperH/2}pt;margin:0}`
+ function node(tag,attrs,parent){
+  const el=document.createElementNS('http://www.w3.org/2000/svg',tag)
+  for(const [key,value] of Object.entries(attrs))el.setAttribute(key,value)
+  parent.append(el);return el
+ }
+ for(const i of ids){
+  const root=node('svg',{viewBox:`0 0 ${paperW} ${paperH}`,width:'100%',height:'100%'},out)
+  const {boxes,slide,lines}=composition(i)
+  for(const [x,y,width,height,fill] of boxes)node('rect',{x,y,width,height,fill},root)
+  if(slide)node('image',{href:slideCanvas(i,true).toDataURL('image/jpeg',.93),x:slide.x,y:slide.y,width:slide.w,height:slide.h},root)
+  for(const l of lines){
+   const text=node('text',{x:l.x+(isRTL(l.t)?l.w:0),y:l.y+l.s*.8,direction:isRTL(l.t)?'rtl':'ltr',fill:l.color,'font-family':l.serif?'Georgia, Times New Roman, serif':'Arial, sans-serif','font-size':l.s,'xml:space':'preserve'},root)
+   for(const run of l.runs||[{text:l.t}])node('tspan',{'font-weight':run.bold?'bold':'normal'},text).textContent=run.text
+  }
+ }
+}
 $('#print').onclick=()=>{const ids=selection();if(!ids.length)return;dialogBox.close();preparePrint(ids);window.print()}
 window.onbeforeprint=()=>{if(!$('#printout').children.length)preparePrint(pages.map((_,i)=>i))}
 window.onafterprint=()=>$('#printout').replaceChildren()
