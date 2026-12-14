@@ -83,6 +83,7 @@
    const doc=await read('content.xml')
    for(const section of kind==='odp'?nodes(doc,'page'):[doc]){
     const lines=nodes(section,'*').filter(el=>['p','h'].includes(el.localName)).map(p=>(p.localName==='h'?'## ':'')+p.textContent.trim()).filter(Boolean)
+    if(kind==='odp'&&!lines.length)lines.push(...nodes(section,'desc').map(el=>el.textContent.trim()).filter(Boolean))
     if(lines.length)parts.push(lines.join('\n'))
    }
   }else{

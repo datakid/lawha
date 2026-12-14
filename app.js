@@ -2,7 +2,7 @@ const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)],in
 let importedFile='',draftSnapshot=null
 const icons={lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 15v2',upload:'M12 16V3M6 9l6-6 6 6M4 15v6h16v-6',list:'M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1',ordered:'M10 6h11M10 12h11M10 18h11M3 5l2-1v5M3 15q3-3 3 0l-3 4h4',direction:'M21 5H10a4 4 0 0 0 0 8h2M12 5v15M17 5v15M3 16l3 3-3 3',break:'M4 8V3h16v5M4 16v5h16v-5M2 12h3m4 0h6m4 0h3',printer:'M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1',sliders:'M3 7h3m4 0h11M3 17h11m4 0h3M6 5h4v4H6zM14 15h4v4h-4z',doc:'M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h5',grid:'M3 4h18v16H3zM3 10h18M3 15h18M10 10v10',slides:'M2 4h20M4 5v11h16V5M12 16v5M8 21l4-4 4 4',help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 5 2l-2 2v1M12 17h.1',save:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',down:'M6 9l6 6 6-6',type:'M3 7V4h12v3M9 4v16m-3 0h6m2-10h8m-4 0v10m-2 0h4',paste:'M9 5H5v16h14V5h-4M9 3h6v4H9z',trash:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',plus:'M5 12h14M12 5v14',eye:'M2 12Q12-4 22 12Q12 28 2 12M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',expand:'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',left:'M15 6l-6 6 6 6',right:'M9 6l6 6-6 6'}
 all('[data-i]').forEach(e=>e.innerHTML=`<svg viewBox="0 0 24 24"><path d="${icons[e.dataset.i]}"/></svg>`)
-$('#logo').innerHTML=`<path fill="#c9b6ff" d="M4 11Q4 8 7 7L27 1Q30 0 30 4V27L4 35Z"/><path fill="#9872fa" d="M4 15L33 7Q36 6 36 9V31L4 37Z"/><path fill="#613bee" d="M4 19L36 14V34Q36 38 32 38H8Q4 38 4 34Z"/><path fill="white" d="M12 21h4v9h12v3H12Z"/>`
+
 const examples=[`# The Art of Focus
 Finding clarity in a noisy world
 
@@ -46,7 +46,7 @@ const palettes=[['Dune','#faf3e4','#24231e','#ed5a27','#d8a579','#a15937','#552f
 palettes.push(['Horizon','#fcf9ff','#221e42','#684bd8','#cbb6ff','#8a73e4','#46338f'])
 const formats=[['DOCX','ODT','PDF'],['XLSX','ODS','PDF'],['PPTX','ODP','PDF']]
 formats.push(['PDF']); examples.push(examples[0])
-let mode=2,theme=4,index=0,pages=[],rows=[],sample=true,timer,fmt=0
+let mode=2,theme=0,index=0,pages=[],rows=[],sample=true,timer,fmt=0
 try{const d=JSON.parse(localStorage.getItem('lawha.text.v1'));if(d&&typeof d.text==='string'){mode=[0,1,2,3].includes(d.mode)?d.mode:2;theme=[0,1,2,3,4].includes(d.theme)?d.theme:0;input.value=d.text;sample=false}}catch{}
 if(sample)input.value=examples[mode]
 function notify(text){clearTimeout(timer);$('#toast').onclick=null;$('#toast').textContent=text;$('#toast').hidden=false;timer=setTimeout(()=>$('#toast').hidden=true,3400)}
