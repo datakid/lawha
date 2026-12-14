@@ -1,4 +1,4 @@
-# Lawha — text to files
+# Lawha — text to Documents
 
 Based on https://github.com/datakid/lawha beta (f2ae41a5654a16b2fe468d94e2b263096b81f95e), with a light terracotta workspace, folded L mark and Dune as the initial theme. Serve `/index.html` on HTTPS or localhost with JavaScript MIME types for .mjs. No build, account or backend. No public deployment URL. Local assets and a network-first service worker support repeat offline use. Bump the cache version in sw.js after changes.
 
