@@ -43,7 +43,7 @@ function records(text,sep){
    }
   }else value+=ch
  }
- if(quoted)warning='Unclosed quote — check source'
+ if(quoted){warning='Unclosed quote — check source';return []}
  return out
 }
 function readTable(){
@@ -62,6 +62,7 @@ function readTable(){
 function sheetLayout(){
  rows=readTable();if(!rows.length)return
  const n=rows.reduce((m,r)=>Math.max(m,r.length),1),s=opt.size*2,line=s*1.26,pad=s*.48,W=paperW-2*margin,H=paperH-2*margin-(opt.number?42:0)
+ if(n>512||n*rows.length>150000){warning='Table too wide or large. Check the delimiter or split your file.';return}
  const widths=Array(n).fill(s*5)
  for(const r of rows)r.forEach((v,j)=>widths[j]=Math.min(W,s*23,Math.max(widths[j],measureText(v.slice(0,120),s)+pad*2+2)))
  let groups=[],left=0,total=0

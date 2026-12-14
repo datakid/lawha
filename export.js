@@ -1,5 +1,5 @@
 const xml=s=>String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'),numeric=v=>/^-?(0|[1-9]\d*)(\.\d+)?$/.test(v)&&v.length<16
-function image(i,bg=false){return slideCanvas(i,bg).toDataURL('image/png')}
+function image(i,bg=false){return slideCanvas(i,bg).toDataURL(bg?'image/jpeg':'image/png',.94)}
 
 function slidesFile(){let deck=new PptxGenJS();deck.layout='LAYOUT_WIDE';deck.author='Lawha';pages.forEach((p,i)=>{let slide=deck.addSlide();slide.addImage({data:image(i,true),x:0,y:0,w:13.33333,h:7.5});for(let l of p.lines){let rtl=isRTL(l.t);slide.addText(l.runs?l.runs.map(r=>({text:r.text,options:{bold:r.bold}})):l.t,{x:l.x/96,y:l.y/96,w:l.w/96,h:l.s/96,fontSize:l.s*.75,fontFace:l.serif?'Times New Roman':'Arial',color:slideColors(i)[2].slice(1),margin:0,align:rtl?'right':'left',rtlMode:rtl,wrap:false,valign:'middle'})}});return deck.write({outputType:'blob'})}
 function col(n){return (n>=26?col(Math.floor(n/26)-1):'')+String.fromCharCode(65+n%26)}
@@ -13,4 +13,36 @@ if(mode===2){body=pages.map((page,i)=>{let file=`Pictures/${i}.png`;z.file(file,
 else if(mode===1){styles=`<style:style style:name="col" style:family="table-column"><style:table-column-properties style:column-width="5cm"/></style:style>`+[0,1].map(j=>`<style:style style:name="c${j}" style:family="table-cell"><style:table-cell-properties fo:background-color="${j?p[1]:p[3]}" fo:wrap-option="wrap"/><style:text-properties fo:color="${j?p[2]:theme===2?'#111111':'#ffffff'}"/></style:style>`).join('');body=`<table:table table:name="Table"><table:table-column table:style-name="col" table:number-columns-repeated="${rows.reduce((n,r)=>Math.max(n,r.length),1)}"/>${rows.map((row,i)=>`<table:table-row>${row.map(v=>`<table:table-cell table:style-name="c${i||!opt.header?1:0}" office:value-type="${numeric(v)?`float" office:value="${v}`:'string'}"><text:p>${xml(v)}</text:p></table:table-cell>`).join('')}</table:table-row>`).join('')}</table:table>`}
 else{styles='<style:style style:name="strong" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>'+[14,32,22,14,32,22].map((s,i)=>`<style:style style:name="p${i}" style:family="paragraph"><style:paragraph-properties fo:margin-bottom="0.25cm" fo:background-color="${p[1]}" ${i>=3?'fo:break-before="page"':''}/><style:text-properties fo:font-size="${s}pt" fo:color="${i%3===2?p[3]:p[2]}"/></style:style>`).join('');body=paragraphs().map(({s,br,first})=>`<text:p text:style-name="p${(br?3:0)+(/^##/.test(s)?2:first||/^# /.test(s)?1:0)}">${inlineRuns(clean(s)).map(run=>run.bold?`<text:span text:style-name="strong">${xml(run.text)}</text:span>`:xml(run.text)).join('')}</text:p>`).join('')}
 z.file('content.xml',`<office:document-content ${ns}><office:automatic-styles>${styles}</office:automatic-styles><office:body><office:${kind}>${body}</office:${kind}></office:body></office:document-content>`);z.file('styles.xml',`<office:document-styles ${ns}><office:styles/><office:automatic-styles><style:page-layout style:name="layout"><style:page-layout-properties ${mode===2?'fo:page-width="32cm" fo:page-height="18cm" style:print-orientation="landscape" fo:margin="0cm"':'fo:page-width="21cm" fo:page-height="29.7cm" fo:margin="2cm"'} fo:background-color="${p[1]}"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Default" style:page-layout-name="layout"/></office:master-styles></office:document-styles>`);z.file('META-INF/manifest.xml',`<manifest:manifest xmlns:manifest="${urn}manifest:1.0" manifest:version="1.2"><manifest:file-entry manifest:full-path="/" manifest:media-type="${mime}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/>${manifest}</manifest:manifest>`);return z.generateAsync({type:'blob',mimeType:mime,compression:'DEFLATE'})}
-async function download(ids){if(!pages.length)return notify('Add some text first');let f=ids?'PDF':formats[mode][fmt],name=(clean(input.value.trim().split('\n')[0]).replace(/[^\p{L}\p{N} _-]/gu,'').trim().slice(0,56)||'Lawha')+'.'+f.toLowerCase();try{let blob=await (ids?exportPdf(ids):fmt===1?openFile():mode===2?slidesFile():officeFile()),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);notify(f+' ready')}catch(e){notify(e instanceof RangeError?e.message:'Could not create '+f+'. Try a smaller file.');console.error(e)}}
+async function checkOutput(blob,format,count){
+ if(!blob?.size)throw Error('Empty output')
+ if(format==='PDF'){
+  if(!(await blob.slice(0,5).text()).startsWith('%PDF-')||!(await blob.slice(-128).text()).includes('%%EOF'))throw Error('Incomplete PDF')
+  return
+ }
+ const archive=await JSZip.loadAsync(await blob.arrayBuffer())
+ const paths={DOCX:['word/document.xml'],XLSX:['xl/workbook.xml','xl/worksheets/sheet1.xml'],PPTX:['ppt/presentation.xml',...Array.from({length:count},(_,i)=>`ppt/slides/slide${i+1}.xml`)]}
+ const files=paths[format]?['[Content_Types].xml','_rels/.rels',...paths[format]]:['META-INF/manifest.xml','content.xml','styles.xml']
+ for(const path of files){
+  const data=await archive.file(path).async('string')
+  const doc=new DOMParser().parseFromString(data,'application/xml')
+  if(doc.querySelector('parsererror'))throw Error('Invalid output: '+path)
+ }
+}
+let exporting=false
+async function download(ids){
+ if(exporting)return
+ if(!pages.length)return notify('Add some text first')
+ const f=ids?'PDF':formats[mode][fmt],count=pages.length
+ const title=importedFile?importedFile.replace(/\.[^.]+$/,''):clean(input.value.trim().split('\n')[0])
+ const name=(title.replace(/[^\p{L}\p{N} _-]/gu,'').trim().slice(0,70)||'Lawha')+'.'+f.toLowerCase()
+ if(mode===2&&(ids?.length||count)>(f==='ODP'?30:120))return notify('Split the presentation into smaller decks or select fewer PDF pages.')
+ exporting=true
+ notify('Preparing '+f+'…')
+ try{
+  const blob=await (ids?exportPdf(ids):fmt===1?openFile():mode===2?slidesFile():officeFile())
+  await checkOutput(blob,f,count)
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove()
+  setTimeout(()=>URL.revokeObjectURL(a.href),60000);notify(f+' ready')
+ }catch(e){notify(e instanceof RangeError?e.message:'Could not create '+f+'. Try a smaller file or a different format.');console.error(e)}finally{exporting=false}
+}
