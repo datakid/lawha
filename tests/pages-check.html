@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Lawha page checks</title><pre id="log"></pre><iframe title="Lawha workspace" width="1100" height="760"></iframe><script>
+const frame=document.querySelector('iframe')
+function assert(ok,label){if(!ok)throw Error(label);document.querySelector('#log').textContent+='PASS '+label+'\n'}
+frame.onload=async()=>{
+ const w=frame.contentWindow
+ const file=(data,kind)=>new w.File([data],'pages.'+kind)
+ const read=(data,kind)=>w.capturePages(file(data,kind),kind,{},()=>{})
+ try{
+  const html='<style>body{margin:0}section{width:640px;height:360px;color:white;background:#123456}</style><section class="slide">One</section><section class="slide" style="background:#cc4422">Two</section>'
+  const text=await w.htmlText({},file(html,'html'))
+  assert(text.text==='One\n\n---\n\nTwo','HTML text boundaries')
+  const pages=await read(html,'html')
+  const color=(c)=>c.getContext('2d').getImageData(100,100,1,1).data[0]
+  assert(pages.length===2&&color(pages[0])===18&&color(pages[1])===204,'HTML styles and page order')
+  for(const format of ['PPTX','PDF','DOCX','HTML','PNG']){
+   const blob=await w.pageFile(pages,format)
+   if(format==='PNG'){const z=await w.JSZip.loadAsync(blob);assert(z.file('page-002.png'),'PNG ZIP');continue}
+   if(format!=='HTML')await w.checkOutput(blob,format,2)
+   if(format==='DOCX'){assert(blob.size,'DOCX structure');continue}
+   const result=await read(blob,format.toLowerCase())
+   assert(result.length===2&&Math.abs(color(result[0])-18)<4&&Math.abs(color(result[1])-204)<4,format+' visual round trip')
+  }
+  w.switchMode(2)
+  const deck=await w.slidesFile(),slides=await read(deck,'pptx')
+  assert(slides.length&&slides[0].label,'PPTX with text over a picture')
+ }catch(e){document.querySelector('#log').textContent+='FAIL '+e.message;throw e}
+}
+frame.src='../index.html'
+</script></html>

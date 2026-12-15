@@ -28,6 +28,7 @@ function composition(i){
  return {boxes,lines,slide}
 }
 function draw(canvas,i,bg=false,small=false){
+ if(fixedPages){const source=fixedPages[i],k=small?Math.min(256/source.width,144/source.height):1;canvas.width=small?256:source.width;canvas.height=small?144:source.height;const w=source.width*k,h=source.height*k;canvas.getContext('2d').drawImage(source,(canvas.width-w)/2,(canvas.height-h)/2,w,h);return}
  const k=small?Math.min(256/paperW,144/paperH):1
  canvas.width=small?256:Math.round(paperW);canvas.height=small?144:Math.round(paperH)
  const c=canvas.getContext('2d'),{boxes,lines,slide}=composition(i)
@@ -115,15 +116,20 @@ for(const key in defaults){const el=$('#'+key);el.onchange=()=>{
 $('#back').onclick=()=>{show(index-1);proof()};$('#forward').onclick=()=>{show(index+1);proof()}
 $('#makePDF').onclick=()=>{const ids=selection();if(!ids.length)return;dialogBox.close();download(ids)}
 const printStyle=document.createElement('style');document.head.append(printStyle)
-function preparePrint(ids){
- const out=$('#printout');out.replaceChildren()
- printStyle.textContent=`@page{size:${paperW/2}pt ${paperH/2}pt;margin:0}`
+function preparePrint(ids,out=$('#printout')){
+ out.replaceChildren()
+ const [pw,ph]=fixedPages?fixedPages[0].points:[paperW/2,paperH/2]
+ if(out.id==='printout')printStyle.textContent=`@page{size:${pw}pt ${ph}pt;margin:0}`
  function node(tag,attrs,parent){
   const el=document.createElementNS('http://www.w3.org/2000/svg',tag)
   for(const [key,value] of Object.entries(attrs))el.setAttribute(key,value)
   parent.append(el);return el
  }
  for(const i of ids){
+  if(fixedPages){
+   const root=node('svg',{viewBox:`0 0 ${pw} ${ph}`,width:'100%',height:'100%'},out)
+   node('image',{href:fixedPages[i].toDataURL(),x:0,y:0,width:pw,height:ph},root);continue
+  }
   const root=node('svg',{viewBox:`0 0 ${paperW} ${paperH}`,width:'100%',height:'100%'},out)
   const {boxes,slide,lines}=composition(i)
   for(const [x,y,width,height,fill] of boxes)node('rect',{x,y,width,height,fill},root)

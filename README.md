@@ -2,7 +2,17 @@
 
 Lawha is a browser-based text editor and file converter. Turn notes into a document, paste a table into a spreadsheet, build slides from an outline, or prepare a paginated PDF. Import an existing file to reuse its text or saved cell values in a new layout. Processing happens on the device, without a conversion server, account or API key.
 
-**Lawha rebuilds documents from extracted content. It does not reproduce the source file pixel for pixel.** Keep the original when you need its graphics, formatting, formulas, annotations or signatures.
+**Choose Edit & reflow or Preserve pages in one workspace.** Keep the original when you need native objects, formulas, annotations or signatures.
+
+## Visual conversion
+
+Import a PPTX, HTML/HTM, PDF, DOCX, PNG, JPEG or WebP and choose **Preserve pages** in the review dialog. Select HTML, PPTX, PDF, DOCX or a ZIP of numbered PNGs. PPTX defaults to HTML; HTML defaults to PPTX. Each output page is a static image. The preview is the basis of the export, not a guarantee of identical rendering in Office. Slide and Word outputs fit pages into a common aspect ratio. PDF output supports mixed page sizes. Scanned PDFs and image-only slides do not require OCR for this workflow.
+
+Use **Edit & reflow** when text extraction succeeds to work with editable content. Switching to Preserve pages uses the original file, not your edits. Switching back retains the edited text. The download menu also exports a standalone HTML document with selectable SVG text or a PNG ZIP from any ordinary preview. A simple HTML table imports as a spreadsheet. XLSX and OpenDocument imports remain extraction-only.
+
+`pages.js` manages the fixed canvases in memory and `frame.html` loads local DOMPurify, html2canvas-pro, docx-preview and pptx-preview. HTML is static: use embedded images and styles, not scripts or remote assets. Use `.slide`, `.page`, `[data-page]` or a sequence of sections to delimit pages. Unmarked HTML is captured as one surface in a 1280 × 720 viewport. Check fonts, charts, unsupported CSS, animations, hidden layers and Word pagination before export. For demanding Office layouts, export a PDF in the original application first. Fixed conversion accepts at most 120 pages and 56 million rendered pixels combined. High-resolution images may be reduced.
+
+`/tests/pages-check.html` contains browser fixtures for HTML boundaries, slide rendering, page colors, round trips and package checks. Use a fresh profile. Verify representative real files in the target Office applications separately.
 
 ## Workflow
 
@@ -19,7 +29,7 @@ Lawha is a browser-based text editor and file converter. Turn notes into a docum
 - Tables: paste an HTML table or use tabs, commas, pipes, semicolons or aligned spaces. Quoted delimited fields can contain line breaks and doubled quotes. Simple Markdown and MediaWiki tables are recognized. Check automatic detection and change the delimiter if the columns look wrong.
 - Shortcuts: Ctrl/⌘+B toggles bold; Ctrl/⌘+Enter inserts a break outside spreadsheet mode. Left and right arrows navigate pages outside the editor. The direction control cycles between automatic, left-to-right and right-to-left.
 
-## Formats and fidelity
+## Edit & reflow formats and fidelity
 
 | Input | What is imported |
 | --- | --- |
@@ -37,7 +47,7 @@ Lawha is a browser-based text editor and file converter. Turn notes into a docum
 | PDF, Print | Direct PDF uses standard PDF fonts for supported lines and rasterizes other lines, which then cannot be searched or copied. Browser Print uses SVG text and can be a better option for complex scripts. Font metrics, margins and printer settings can change results. |
 | MD | Current source, including formatting markers, not the rendered layout or the original uploaded file. |
 
-### PDF compatibility
+### PDF text extraction compatibility
 
 - **Searchable PDFs:** Lawha reads the existing text layer. It reconstructs line and word spacing from text positions, not a semantic document model. Review columns, tables, ligatures, rotated text, RTL order and unusual fonts.
 - **Scans and image-only documents:** no built-in optical character recognition (OCR). A file with no extractable text is not imported. Blank pages and lettering drawn as paths can also yield no text. Use OCR to create a searchable PDF first.
