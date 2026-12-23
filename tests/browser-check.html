@@ -1,27 +1,46 @@
-<!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lawha browser checks</title><style>body{font:14px system-ui;margin:20px}iframe{width:1280px;height:850px;border:1px solid #ddd}pre{white-space:pre-wrap}</style></head><body><h1>Lawha browser checks</h1><pre id="result">Running…</pre><iframe src="../index.html" title="Actual Lawha app"></iframe><script>
-const frame=document.querySelector('iframe');
-frame.addEventListener('load',async()=>{
-const w=frame.contentWindow,d=frame.contentDocument,results=[];
-const check=(name,value)=>{results.push((value?'PASS ':'FAIL ')+name);console.log((value?'PASS ':'FAIL ')+name);if(!value)throw new Error(name);};
-const wait=()=>new Promise(resolve=>setTimeout(resolve,650));
-try{
-if(w.localStorage.getItem('lawha:v2'))throw new Error('Tests require a fresh browser context; existing designs will not be touched.');
-check('Seven template choices',d.querySelectorAll('[data-template]').length===7);
-check('Arabic-first canvas',d.getElementById('paper').dir==='rtl');
-d.querySelector('[data-filter=education]').click();check('Education filter',d.querySelectorAll('[data-template]').length===2);
-d.querySelector('[data-filter=all]').click();const search=d.getElementById('template-search');search.value='clinic';search.dispatchEvent(new w.Event('input',{bubbles:true}));check('Template search',d.querySelectorAll('[data-template]').length===1);search.value='';search.dispatchEvent(new w.Event('input',{bubbles:true}));
-d.querySelector('[data-template=clinic]').click();check('Clinic template applies',d.getElementById('canvas-label').textContent==='Clinic');
-d.querySelector('[data-panel=content]').click();const name=d.getElementById('edit-name');name.value='اختبار العيادة';name.dispatchEvent(new w.Event('input',{bubbles:true}));await wait();check('Content field updates live canvas',d.querySelector('.teacher-name').textContent==='اختبار العيادة');
-const before=d.querySelectorAll('.poster-group').length;d.querySelector('[data-action=add-group]').click();check('Add schedule group',d.querySelectorAll('.poster-group').length===before+1);d.getElementById('undo').click();check('Undo group addition',d.querySelectorAll('.poster-group').length===before);d.getElementById('redo').click();check('Redo group addition',d.querySelectorAll('.poster-group').length===before+1);
-d.querySelector('[data-theme=mist]').click();check('Palette applies',d.getElementById('palette-label').textContent==='Coastal blue');
-d.querySelector('[data-layout=grid]').click();check('Two-column layout',d.querySelector('.poster-groups').classList.contains('grid'));
-const orientation=d.getElementById('orientation');orientation.value='landscape';orientation.dispatchEvent(new w.Event('change',{bubbles:true}));check('Landscape paper geometry',parseInt(d.getElementById('paper').style.width)>parseInt(d.getElementById('paper').style.height));
-d.getElementById('preview').click();check('Clean preview disables editing',d.querySelector('[data-edit]').getAttribute('contenteditable')==='false');d.getElementById('preview').click();
-const stored=JSON.parse(w.localStorage.getItem('lawha:v2'));check('Original v2 storage key and schema retained',stored.v===2&&stored.name==='اختبار العيادة');
-d.getElementById('help').click();check('Help opens',d.getElementById('help-dialog').open);d.querySelector('.dialog-done').click();
-frame.style.width='390px';await wait();check('Mobile page has no horizontal overflow',d.documentElement.scrollWidth<=390);check('Mobile templates follow canvas',d.querySelector('.library-panel').getBoundingClientRect().top>d.querySelector('.workspace').getBoundingClientRect().top);check('QR rendered',!!d.querySelector('.poster-qr svg'));
-console.log('ALL BROWSER CHECKS PASSED');results.push('ALL BROWSER CHECKS PASSED');
-}catch(error){console.error(error.message);results.push('ERROR '+error.message);}finally{document.getElementById('result').textContent=results.join('\n');}
-});
-</script></body></html>
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Lawha browser checks</title><pre id="result"></pre><iframe title="Lawha" width="1280" height="850"></iframe><script>
+const frame=document.querySelector('iframe'),output=document.querySelector('pre')
+const wait=ms=>new Promise(r=>setTimeout(r,ms))
+function check(test,label){const message=(test?'PASS ':'FAIL ')+label;console.log(message);output.textContent+=message+'\n';if(!test)throw Error(label)}
+frame.onload=async()=>{
+ const w=frame.contentWindow,d=frame.contentDocument,$=s=>d.querySelector(s),draft=localStorage.getItem('lawha.text.v1')
+ async function open(blob,kind){
+  const transfer=new w.DataTransfer();transfer.items.add(new w.File([blob],'Test.'+kind));$('#pick').files=transfer.files;$('#pick').dispatchEvent(new w.Event('change'))
+  for(let i=0;i<250&&!$('#progress').hidden;i++)await wait(40)
+  if($('#acceptImport').hidden)console.log($('#report').textContent)
+  return $('#report').textContent
+ }
+ try{
+  await d.fonts.ready
+  for(const width of [1280,820,390,360,320]){
+   frame.width=width;await wait(80)
+   const wide=[...d.querySelectorAll('header,.bar,#tools')].filter(e=>e.clientWidth&&e.scrollWidth>e.clientWidth+1).map(e=>(e.id||e.parentElement.className||e.tagName)+' '+e.scrollWidth+'>'+e.clientWidth)
+   if(wide.length||d.documentElement.scrollWidth>width)console.log('Wide at '+width+': '+d.documentElement.scrollWidth+' '+wide.join(', '))
+   check(d.documentElement.scrollWidth<=width&&[...d.querySelectorAll('header,.bar,#tools')].filter(e=>e.clientWidth).every(e=>e.scrollWidth<=e.clientWidth+1),'Fit '+width)
+  }
+  frame.width=390
+  const before=$('#input').value
+  await open('Title\nUseful text','txt');$('#cancelImport').click();check($('#input').value===before,'Cancel leaves editor intact')
+  for(const [kind,text,token] of [['txt','Title\nUseful text','Useful'],['csv','ID,Name\n001,"Hello, world"','001'],['md','Title\nUseful text','Useful']]){
+   await open(text,kind);$('#acceptImport').click()
+   if(kind==='md')$('nav button[data-mode="2"]').click()
+   for(const ext of kind==='txt'?['docx','odt','pdf']:kind==='csv'?['xlsx','ods']:['pptx','odp']){
+    const blob=await (ext==='pdf'?w.exportPdf([0]):ext==='odp'?w.openFile():ext==='pptx'?w.slidesFile():w.packageFile(ext.startsWith('o')))
+    await w.checkOutput(blob,ext.toUpperCase(),1)
+    await open(blob,ext);check(!$('#acceptImport').hidden&&$('#excerpt').textContent.includes(token),ext+' round trip');$('#cancelImport').click()
+   }
+  }
+  const pending=w.exportPdf([0]);$('#pdfCancel').click();check(await pending.then(()=>false,e=>e.name==='AbortError'),'PDF cancellation')
+  const pdf=new w.jspdf.jsPDF(),canvas=d.createElement('canvas');canvas.getContext('2d').fillText('Scan',20,20);pdf.addImage(canvas,'PNG',0,0,100,50)
+  check((await open(pdf.output('blob'),'pdf')).includes('OCR')&&$('#acceptImport').hidden,'Image-only PDF blocked');$('#cancelImport').click()
+  pdf.addPage();pdf.text('Second page',30,30)
+  check((await open(pdf.output('blob'),'pdf')).includes('Skipped (no text): 1')&&$('#excerpt').textContent.includes('Second page'),'Partial PDF warning');$('#cancelImport').click()
+  const protectedFile=new w.jspdf.jsPDF({encryption:{userPassword:'test'}});protectedFile.text('Protected',10,10)
+  check((await open(protectedFile.output('blob'),'pdf')).includes('password protected'),'Password detection');$('#cancelImport').click()
+  await open('bad','pdf');check($('#acceptImport').hidden,'Invalid PDF blocked');$('#cancelImport').click()
+  await open('Row,Value\n'+'001,Value\n'.repeat(11000),'csv');$('#acceptImport').click();check($('#count').textContent==='11001 rows','Large CSV preview')
+  $('#restore').click();check($('#input').value===before&&localStorage.getItem('lawha.text.v1')===draft,'Draft restored');console.log('Finished')
+ }catch(e){console.error(e.stack);output.textContent+=e.message}
+}
+frame.src='../index.html'
+</script></html>

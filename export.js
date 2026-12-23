@@ -9,7 +9,7 @@ z.file('xl/worksheets/sheet1.xml',`<worksheet xmlns="${sheet}"><sheetPr><pageSet
 }else{let blocks=paragraphs().map(({s,first,br})=>{let sub=/^#{2,6}\s/.test(s),title=!sub&&((first&&!/^[-*]\s/.test(s))||/^# /.test(s)),rtl=isRTL(s),face=title||sub?'Georgia':'Arial',size=Math.round(opt.size*(title?4.6:sub?2.9:2));return `<w:p><w:pPr>${title||sub?'<w:keepNext/>':''}${br?'<w:pageBreakBefore/>':''}<w:shd w:fill="${p[1]}"/>${rtl?'<w:bidi/>':''}<w:spacing w:after="130" w:line="305" w:lineRule="auto"/>${title||sub?`<w:outlineLvl w:val="${title?0:1}"/>`:''}</w:pPr>${inlineRuns(clean(s)).map(run=>`<w:r><w:rPr><w:rFonts w:ascii="${face}" w:hAnsi="${face}"/>${run.bold?'<w:b/><w:bCs/>':''}<w:color w:val="${p[sub?3:2]}"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/>${rtl?'<w:rtl/>':''}</w:rPr><w:t xml:space="preserve">${xml(run.text)}</w:t></w:r>`).join('')}</w:p>`}).join('');z.file(main,`<w:document xmlns:w="${ns}wordprocessingml/2006/main"><w:background w:color="${p[1]}"/><w:body>${blocks}<w:sectPr><w:pgSz w:w="${Math.round(paperW*10)}" w:h="${Math.round(paperH*10)}" w:orient="${opt.orientation}"/><w:pgMar w:top="${margin*10}" w:right="${margin*10}" w:bottom="${margin*10}" w:left="${margin*10}" w:header="500" w:footer="500" w:gutter="0"/></w:sectPr></w:body></w:document>`)}
 z.file('[Content_Types].xml',`<Types xmlns="${ns}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${types.map(([file,type])=>`<Override PartName="/${file}" ContentType="${type}"/>`).join('')}</Types>`);return z.generateAsync({type:'blob',mimeType:base+(mode?'.sheet':'.document'),compression:'DEFLATE'})}
 function openFile(){let z=new JSZip(),p=palettes[theme],kind=['text','spreadsheet','presentation'][mode],mime='application/vnd.oasis.opendocument.'+kind,urn='urn:oasis:names:tc:opendocument:xmlns:',ns=Object.entries({office:'office',text:'text',style:'style',fo:'xsl-fo-compatible',table:'table',svg:'svg-compatible',draw:'drawing',presentation:'presentation'}).map(([k,v])=>`xmlns:${k}="${urn}${v}:1.0"`).join(' ')+' xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.2"',manifest='',body='',styles='';z.file('mimetype',mime,{compression:'STORE'})
-if(mode===2){body=pages.map((page,i)=>{let file=`Pictures/${i}.png`;z.file(file,image(i).split(',')[1],{base64:true});manifest+=`<manifest:file-entry manifest:full-path="${file}" manifest:media-type="image/png"/>`;return `<draw:page draw:name="Slide ${i+1}" draw:master-page-name="Default"><draw:frame svg:x="0cm" svg:y="0cm" svg:width="32cm" svg:height="18cm"><draw:image xlink:href="${file}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame></draw:page>`}).join('')}
+if(mode===2){body=pages.map((page,i)=>{let file=`Pictures/${i}.png`;z.file(file,image(i).split(',')[1],{base64:true});manifest+=`<manifest:file-entry manifest:full-path="${file}" manifest:media-type="image/png"/>`;return `<draw:page draw:name="Slide ${i+1}" draw:master-page-name="Default"><draw:frame svg:x="0cm" svg:y="0cm" svg:width="32cm" svg:height="18cm"><draw:image xlink:href="${file}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/><svg:desc>${xml(page.lines.map(line=>line.t).join('\n'))}</svg:desc></draw:frame></draw:page>`}).join('')}
 else if(mode===1){styles=`<style:style style:name="col" style:family="table-column"><style:table-column-properties style:column-width="5cm"/></style:style>`+[0,1].map(j=>`<style:style style:name="c${j}" style:family="table-cell"><style:table-cell-properties fo:background-color="${j?p[1]:p[3]}" fo:wrap-option="wrap"/><style:text-properties fo:color="${j?p[2]:theme===2?'#111111':'#ffffff'}"/></style:style>`).join('');body=`<table:table table:name="Table"><table:table-column table:style-name="col" table:number-columns-repeated="${rows.reduce((n,r)=>Math.max(n,r.length),1)}"/>${rows.map((row,i)=>`<table:table-row>${row.map(v=>`<table:table-cell table:style-name="c${i||!opt.header?1:0}" office:value-type="${numeric(v)?`float" office:value="${v}`:'string'}"><text:p>${xml(v)}</text:p></table:table-cell>`).join('')}</table:table-row>`).join('')}</table:table>`}
 else{styles='<style:style style:name="strong" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>'+[14,32,22,14,32,22].map((s,i)=>`<style:style style:name="p${i}" style:family="paragraph"><style:paragraph-properties fo:margin-bottom="0.25cm" fo:background-color="${p[1]}" ${i>=3?'fo:break-before="page"':''}/><style:text-properties fo:font-size="${s}pt" fo:color="${i%3===2?p[3]:p[2]}"/></style:style>`).join('');body=paragraphs().map(({s,br,first})=>`<text:p text:style-name="p${(br?3:0)+(/^##/.test(s)?2:first||/^# /.test(s)?1:0)}">${inlineRuns(clean(s)).map(run=>run.bold?`<text:span text:style-name="strong">${xml(run.text)}</text:span>`:xml(run.text)).join('')}</text:p>`).join('')}
 z.file('content.xml',`<office:document-content ${ns}><office:automatic-styles>${styles}</office:automatic-styles><office:body><office:${kind}>${body}</office:${kind}></office:body></office:document-content>`);z.file('styles.xml',`<office:document-styles ${ns}><office:styles/><office:automatic-styles><style:page-layout style:name="layout"><style:page-layout-properties ${mode===2?'fo:page-width="32cm" fo:page-height="18cm" style:print-orientation="landscape" fo:margin="0cm"':'fo:page-width="21cm" fo:page-height="29.7cm" fo:margin="2cm"'} fo:background-color="${p[1]}"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Default" style:page-layout-name="layout"/></office:master-styles></office:document-styles>`);z.file('META-INF/manifest.xml',`<manifest:manifest xmlns:manifest="${urn}manifest:1.0" manifest:version="1.2"><manifest:file-entry manifest:full-path="/" manifest:media-type="${mime}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/>${manifest}</manifest:manifest>`);return z.generateAsync({type:'blob',mimeType:mime,compression:'DEFLATE'})}
@@ -17,6 +17,10 @@ async function checkOutput(blob,format,count){
  if(!blob?.size)throw Error('Empty output')
  if(format==='PDF'){
   if(!(await blob.slice(0,5).text()).startsWith('%PDF-')||!(await blob.slice(-128).text()).includes('%%EOF'))throw Error('Incomplete PDF')
+  const pdf=await import('./lib/reader.mjs')
+  pdf.GlobalWorkerOptions.workerSrc=new URL('lib/pdf.worker.min.mjs',document.baseURI).href
+  const task=pdf.getDocument({data:await blob.arrayBuffer(),isEvalSupported:false})
+  try{const doc=await task.promise;if(doc.numPages!==count)throw Error('Page count mismatch')}finally{await task.destroy()}
   return
  }
  const archive=await JSZip.loadAsync(await blob.arrayBuffer())
@@ -28,21 +32,29 @@ async function checkOutput(blob,format,count){
   if(doc.querySelector('parsererror'))throw Error('Invalid output: '+path)
  }
 }
+function packageFile(open){
+ return new Promise((resolve,reject)=>{
+  const worker=new Worker('package.js')
+  worker.onmessage=({data})=>{worker.terminate();if(data.error)reject(new RangeError(data.error));else resolve(data.blob)}
+  worker.onerror=()=>{worker.terminate();reject(new Error('Packaging worker stopped'))}
+  worker.postMessage({mode,rows,input:{value:input.value,dir:input.dir},theme,palettes,opt,paperW,paperH,margin,open})
+ })
+}
 let exporting=false
-async function download(ids){
+async function download(ids,markdown=false){
  if(exporting)return
- if(!pages.length)return notify('Add some text first')
- const f=ids?'PDF':formats[mode][fmt],count=pages.length
+ if(markdown?!input.value.trim():!pages.length)return notify('Add some text first')
+ const f=markdown?'MD':ids?'PDF':formats[mode][fmt],count=pages.length
  const title=importedFile?importedFile.replace(/\.[^.]+$/,''):clean(input.value.trim().split('\n')[0])
  const name=(title.replace(/[^\p{L}\p{N} _-]/gu,'').trim().slice(0,70)||'Lawha')+'.'+f.toLowerCase()
- if(mode===2&&(ids?.length||count)>(f==='ODP'?30:120))return notify('Split the presentation into smaller decks or select fewer PDF pages.')
+ if(!markdown&&mode===2&&(ids?.length||count)>(f==='ODP'?30:120))return notify('Split the presentation into smaller decks or select fewer PDF pages.')
  exporting=true
  notify('Preparing '+f+'…')
  try{
-  const blob=await (ids?exportPdf(ids):fmt===1?openFile():mode===2?slidesFile():officeFile())
-  await checkOutput(blob,f,count)
+  const blob=markdown?new Blob([input.value],{type:'text/markdown;charset=utf-8'}):await (ids?exportPdf(ids):mode!==2?packageFile(fmt===1):fmt===1?openFile():slidesFile())
+  if(!markdown)await checkOutput(blob,f,ids?.length||count)
   const a=document.createElement('a')
   a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove()
   setTimeout(()=>URL.revokeObjectURL(a.href),60000);notify(f+' ready')
- }catch(e){notify(e instanceof RangeError?e.message:'Could not create '+f+'. Try a smaller file or a different format.');console.error(e)}finally{exporting=false}
+ }catch(e){if(e.name==='AbortError')return notify('Export cancelled');notify(e instanceof RangeError?e.message:'Could not create '+f+'. Try a smaller file or a different format.');console.error(e)}finally{exporting=false}
 }
