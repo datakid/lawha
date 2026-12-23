@@ -36,8 +36,10 @@
 </div>
 </header>
 <main>
+<canvas id="scene" width="1280" height="720" aria-hidden="true"></canvas>
+<button id="peek" title="Show preview" aria-label="Show preview"><canvas width="416" height="234"></canvas><span></span></button>
 <section class="source">
-<div class="bar"><h2>Source text</h2><button id="paste"><i data-i="paste"></i>Paste</button><button id="officeOpen"><i data-i="upload"></i>Import file</button><button id="focus" title="Focus on text" aria-label="Focus on text" aria-pressed="false"><i data-i="type"></i></button></div>
+<div class="bar"><h2>Source text</h2><button id="paste"><i data-i="paste"></i>Paste</button><button id="officeOpen"><i data-i="upload"></i>Convert file</button><button id="focus" title="Focus on text (Ctrl/⌘ + .)" aria-label="Focus on text" aria-pressed="false"><i data-i="type"></i><span>Focus</span></button></div>
 <div id="imported" hidden><span></span><button id="restore">Back to draft</button></div>
 <div id="workflow" class="switch" role="group" aria-label="Conversion" hidden><button id="preserve">Keep layout</button><button id="reflow">Text only</button></div>
 <div id="fixedInfo" hidden>
@@ -61,9 +63,10 @@
 <div class="bar"><h2 id="guideTitle">Working with Lawha</h2><button id="close" aria-label="Close">✕</button></div>
 <article>
 <p><b>Write.</b> Type or paste text, pick an output at the top, then download. Start headings with # or ##, bullets with a dash, and put --- on its own line for a new slide or page.</p>
-<p><b>Convert.</b> Import a file or drop it anywhere. Then choose one of two ways.</p>
+<p><b>Focus.</b> Press Focus or Ctrl/⌘ + . to clear everything but your words. A small live page stays in the corner on wide screens. Press Esc to return.</p>
+<p><b>Convert.</b> Choose Convert file or drop a file anywhere. Then choose one of two ways.</p>
 <p><b>Keep layout</b> holds artwork and positions in place and keeps text live. Edit the lines on the left, or click text in the preview to find it. Works with PPTX, HTML, PDF, DOCX and images. Rotated, gradient and overlapping text may stay in the picture or move in front.</p>
-<p><b>Text only</b> takes the words and sets them in a clean Lawha layout. Images and original positions are dropped. This also works with XLSX and OpenDocument.</p>
+<p><b>Text only</b> takes the words and sets them in a clean Lawha layout. Images and original positions are dropped. For a simple web page that adapts to any screen, download HTML · Clean text. This also works with XLSX and OpenDocument.</p>
 <p><b>Tables.</b> In Spreadsheet, paste a table from a web page or any tab, comma, pipe or semicolon text. Change the delimiter in Page setup if columns look wrong.</p>
 <p><b>Before you send it.</b> Fonts are named, not embedded, so another computer may substitute them. Scans need OCR elsewhere first. Imported files stay in memory only, so download before closing.</p>
 <button id="sample">Load an example</button>

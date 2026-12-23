@@ -227,6 +227,32 @@ function editableWeb(){
  Array.from(view.children).forEach((svg,i)=>parts.push(`<section data-page="${i+1}">`,svg.outerHTML,'</section>'))
  parts.push('</body></html>');return new Blob(parts,{type:'text/html;charset=utf-8'})
 }
+function cleanWeb(){
+ const p=palettes[theme],inline=s=>inlineRuns(s).map(r=>r.bold?`<strong>${xml(r.text)}</strong>`:xml(r.text)).join('')
+ let body='',title=importedFile.replace(/\.[^.]+$/,'')
+ if(mode===1){
+  const width=rows.reduce((n,r)=>Math.max(n,r.length),1)
+  const line=(r,tag)=>`<tr>${Array.from({length:width},(_,j)=>`<${tag} dir="auto">${xml(r[j]||'').replaceAll('\n','<br>')}</${tag}>`).join('')}</tr>`
+  const data=opt.header?rows.slice(1):rows
+  body=`<div class="table"><table>${opt.header?`<thead>${line(rows[0],'th')}</thead>`:''}<tbody>${data.map(r=>line(r,'td')).join('')}</tbody></table></div>`
+ }else body=sections().filter(Boolean).map((block,i)=>{
+  let out='',list=''
+  const close=()=>{if(list)out+=`</${list}>`;list=''}
+  block.split('\n').map(s=>s.trim()).forEach((s,j)=>{
+   if(!s)return
+   const head=s.match(/^(#{1,6})\s+(.+)/),bullet=s.match(/^[-*•]\s+(.+)/),number=s.match(/^(\d+)[.)]\s+(.+)/)
+   if(head||!j&&(mode===2||!i)&&!bullet){
+    close();const text=head?head[2]:s,level=head&&head[1].length>1?Math.min(6,head[1].length):i||j?2:1
+    title||=text.replaceAll('**','');out+=`<h${level} dir="auto">${inline(text)}</h${level}>`;return
+   }
+   const kind=bullet?'ul':number?'ol':''
+   if(kind!==list){close();if(kind)out+=kind==='ol'?`<ol start="${number[1]}">`:'<ul>';list=kind}
+   out+=kind?`<li dir="auto">${inline(bullet?bullet[1]:number[2])}</li>`:`<p dir="auto">${inline(s)}</p>`
+  })
+  close();return `<section>${out}</section>`
+ }).join('\n')
+ return new Blob([`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(title||'Lawha')}</title><style>body{margin:0;background:${p[1]};color:${p[2]};font:18px/1.65 Arial,sans-serif}main{max-width:${mode===1?'72rem':'42rem'};margin:auto;padding:clamp(1.5rem,6vw,5rem) 1.25rem}section+section{margin-top:3.5rem}h1,h2,h3,h4,h5,h6{font-family:Georgia,serif;line-height:1.15;margin:1.6em 0 .5em}h1{font-size:clamp(2.2rem,7vw,3.6rem);margin-top:0}h2{font-size:1.8rem}section>:first-child{margin-top:0}p,ul,ol{margin:0 0 1em}li{margin:.35em 0}.table{overflow:auto}table{border-collapse:collapse;width:100%}th,td{padding:.6em .8em;text-align:start;border-bottom:1px solid ${p[4]}}</style></head><body><main>\n${body}\n</main></body></html>`],{type:'text/html;charset=utf-8'})
+}
 async function pageFile(list,f){
  const live=liveText&&list.some(c=>c.boxes?.length)
  if(live&&f!=='PNG')return {HTML:liveWeb,PPTX:liveDeck,PDF:livePdf,DOCX:liveWord}[f](list)
@@ -255,17 +281,17 @@ async function pageFile(list,f){
  }
  return deck.write({outputType:'blob'})
 }
-async function pageDownload(f){
+async function pageDownload(f,plain=false){
  if(exporting||!pages.length)return
  exporting=true;notify('Preparing '+f+'…')
  try{
   const vector=!fixedPages&&f==='HTML'
-  if(vector&&pages.length>120)throw new RangeError('Split your HTML export into parts of up to 120 pages.')
+  if(vector&&!plain&&pages.length>120)throw new RangeError('Split your HTML export into parts of up to 120 pages.')
   const list=fixedPages||(vector?pages:pages.map((p,i)=>{
    if(pages.length*paperW*paperH>56000000)throw new RangeError('Split the file into smaller parts for image export.')
    const c=document.createElement('canvas');draw(c,i);c.points=[paperW/2,paperH/2];c.label=composition(i).lines.map(l=>l.t).join('\n');return c
   }))
-  const blob=vector?editableWeb():await pageFile(list,f)
+  const blob=plain?cleanWeb():vector?editableWeb():await pageFile(list,f)
   if(!['HTML','PNG'].includes(f))await checkOutput(blob,f,list.length)
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(importedFile.replace(/\.[^.]+$/,'')||'Lawha')+'.'+(f==='PNG'?'zip':f.toLowerCase());document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);notify(f+' ready')
  }catch(e){notify(e instanceof RangeError?e.message:'Could not create '+f+'. Try a smaller file.')}finally{exporting=false}
