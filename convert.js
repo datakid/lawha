@@ -32,6 +32,26 @@ function wordParagraph(p){
  if(bold)text+='**'
  return text.trim()?prefix+text.trim():''
 }
+function slideLines(doc){
+ const value=p=>nodes(p,'*').map(n=>n.localName==='t'?n.textContent:n.localName==='br'?'\n':'').join('').trim()
+ const heads=[],lines=[]
+ for(const el of nodes(doc,'*')){
+  if(el.localName==='tr'){
+   lines.push(nodes(el,'tc').map(cell=>quote(nodes(cell,'p').map(value).filter(Boolean).join(' '))).join('\t'));continue
+  }
+  if(el.localName!=='sp')continue
+  const place=nodes(el,'ph')[0],type=attr(place,'type')||(place?'body':'')
+  if(['sldNum','dt','ftr'].includes(type))continue
+  const title=['title','ctrTitle'].includes(type)
+  for(const p of nodes(el,'p')){
+   const text=value(p);if(!text)continue
+   if(title){heads.push(text.replace(/\s*\n\s*/g,' '));continue}
+   const bullet=nodes(p,'buChar').length||nodes(p,'buAutoNum').length||['body','obj'].includes(type)&&!nodes(p,'buNone').length
+   lines.push((bullet?'- ':'')+text)
+  }
+ }
+ return [...(heads.length?[heads.join(' ')]:[]),...lines]
+}
 async function extract(file,kind){
  const buffer=await file.arrayBuffer()
  if(['txt','md','csv','tsv'].includes(kind)){
@@ -85,7 +105,7 @@ async function extract(file,kind){
    const key=Array.from(slide.attributes).find(a=>a.localName==='id'&&a.namespaceURI)?.value
    const doc=await read(relative('ppt',paths.get(key)))
    if(['0','false'].includes(attr(doc.documentElement,'show')))continue
-   const lines=nodes(doc,'p').map(p=>nodes(p,'*').map(n=>n.localName==='t'?n.textContent:n.localName==='br'?'\n':'').join('').trim()).filter(Boolean)
+   const lines=slideLines(doc)
    if(lines.length)parts.push(lines.join('\n'))
   }
  }else if(kind==='odt'||kind==='odp'){

@@ -14,7 +14,7 @@
  }
  async function preserve(job,item,existing=false){
   keep.hidden=accept.hidden=$('#excerpt').hidden=true;meter.hidden=false;meter.removeAttribute('value');cancel.textContent='Cancel'
-  $('#reviewTitle').textContent='Preserving pages';report.textContent='Rendering the original file on this device…'
+  $('#reviewTitle').textContent='Keeping the layout';report.textContent='Rendering the original file on this device…'
   try{
    const list=item.list||await capturePages(item.file,item.kind,job,(i,total)=>{
     if(active!==job)throw new Error()
@@ -26,7 +26,7 @@
    stop()
   }catch(e){
    if(active!==job)return
-   $('#reviewTitle').textContent='Could not preserve pages';cancel.textContent='Close';meter.hidden=true
+   $('#reviewTitle').textContent='Could not keep the layout';cancel.textContent='Close';meter.hidden=true
    report.textContent=e instanceof RangeError?e.message:'Could not render this file. Try a PDF copy or import the available text.'
    accept.hidden=existing||!item.text
   }
@@ -35,8 +35,12 @@
   if(fixedPages||active||exporting)return
   $('#filename').textContent=source.file.name;review.showModal();preserve(active={},source,true)
  }
- $('#reflow').onclick=()=>{if(!fixedPages||exporting)return;pageState(null,true,true);switchMode(source.result.mode)}
- const discard=()=>!importedFile||input.value===original||confirm('Discard edits to this imported file? Download first to keep them.')
+ $('#reflow').onclick=()=>{
+  if(!fixedPages||exporting)return
+  if(layoutEdited()&&input.value===original)input.value=layoutText(fixedPages)
+  pageState(null,true,true);switchMode(source.result.mode)
+ }
+ const discard=()=>!importedFile||input.value===original&&!source?.list?.some(c=>c.edited)||confirm('Discard edits to this imported file? Download first to keep them.')
  function stop(){
   const job=active;active=null;keep.onclick=null
   job?.abort?.();job?.worker?.terminate()
@@ -141,7 +145,7 @@
    if(!pick.accept.split(',').includes('.'+kind))throw new RangeError('Choose HTML, an image, DOCX, PPTX, XLSX, PDF, ODT, ODS, ODP, TXT, MD, CSV or TSV.')
    if(!file.size||file.size>52428800)throw new RangeError('Choose a non-empty file up to 50 MiB.')
    if(['png','jpg','jpeg','webp'].includes(kind)){
-    $('#reviewTitle').textContent='Review image';report.textContent='Use this image as one fixed page. No text recognition is performed.';keep.hidden=false;return
+    $('#reviewTitle').textContent='Review image';report.textContent='The image becomes one page. Text inside pictures is not recognised.';keep.hidden=false;return
    }
    const result=await (/^html?$/.test(kind)?htmlText(job,file):kind==='pdf'?pdfText(job,file):run(job,file,kind))
    if(active!==job)return
@@ -152,16 +156,15 @@
    report.textContent=result.note
    $('#excerpt').textContent=text.slice(0,600)+(text.length>600?'…':'')
    accept.hidden=$('#excerpt').hidden=$('#temporary').hidden=false
-   accept.textContent=result.partial?'Import available text':'Import '+(result.mode===1?'table':'text')
+   accept.firstChild.textContent=result.partial?'Available text only':result.mode===1?'Table only':'Text only'
    item.text=text;item.result=result;keep.hidden=!supported
-   if(supported)report.textContent+='\n\nPreserve pages instead to convert the visual layout as fixed images. Check the preview before downloading.'
    job.commit=()=>{if(install(item,null))stop()}
   }catch(e){
    if(active!==job)return
    cancel.textContent='Close';$('#reviewTitle').textContent='Could not import'
    report.textContent=e.name==='PasswordException'?'This PDF is password protected. Open an unlocked copy to import its text.':e instanceof RangeError?e.message:'Could not read this file. Check its format or try a repaired copy in a current browser.'
    if(supported&&file.size&&file.size<=52428800&&e.name!=='PasswordException'){
-    keep.hidden=false;$('#reviewTitle').textContent='Text unavailable';report.textContent+='\n\nTry Preserve pages for a visual copy without editable text.'
+    keep.hidden=false;$('#reviewTitle').textContent='Text unavailable';report.textContent+='\n\nYou can still keep the layout.'
    }
   }finally{job.worker?.terminate();job.abort=null;if(job===active)meter.hidden=true}
  }
@@ -169,7 +172,7 @@
  $('#officeOpen').title='HTML, PNG, JPEG, WebP, DOCX, XLSX, PPTX, PDF, OpenDocument, TXT, MD, CSV, TSV · 50 MiB max'
  $('#officeOpen').onclick=()=>pick.click()
  pick.onchange=()=>{const file=pick.files[0];pick.value='';load(file)}
- document.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();zone.hidden=!!$('dialog[open]')}})
+ document.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();if(zone.hidden&&!$('dialog[open]'))$('#dropzone canvas').getContext('2d').drawImage(slideCanvas(0,true),0,0);zone.hidden=!!$('dialog[open]')}})
  document.addEventListener('dragleave',e=>{if(!e.relatedTarget)zone.hidden=true})
  document.addEventListener('drop',e=>{zone.hidden=true;if(!e.dataTransfer.files.length)return;e.preventDefault();if($('dialog[open]'))return;if(e.dataTransfer.files.length!==1)return notify('Drop one file at a time');load(e.dataTransfer.files[0])})
  Promise.all(['16px Arimo','bold 16px Arimo','16px Tinos','bold 16px Tinos'].map(font=>document.fonts.load(font))).then(()=>{render();if(dialogBox.open)proof()}).catch(()=>notify('Preview fonts unavailable. Using system fonts.'))

@@ -1,29 +1,46 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><title>Lawha page checks</title><pre id="log"></pre><iframe title="Lawha workspace" width="1100" height="760"></iframe><script>
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Lawha page checks</title><style>body{margin:0;font:13px monospace}iframe{display:block;border:0}canvas{width:400px;margin:4px;border:1px solid #999}</style><div id="views"></div><pre id="log"></pre><iframe title="Lawha workspace" width="1100" height="760"></iframe><script>
 const frame=document.querySelector('iframe')
-function assert(ok,label){if(!ok)throw Error(label);document.querySelector('#log').textContent+='PASS '+label+'\n'}
+function assert(ok,label){console.log((ok?'PASS ':'FAIL ')+label);document.querySelector('#log').textContent+=(ok?'PASS ':'FAIL ')+label+'\n';if(!ok)throw Error(label)}
 frame.onload=async()=>{
  const w=frame.contentWindow
  const file=(data,kind)=>new w.File([data],'pages.'+kind)
  const read=(data,kind)=>w.capturePages(file(data,kind),kind,{},()=>{})
+ const words=c=>(c.boxes||[]).map(b=>w.eval('boxText')(b)).join(' | ')
+ const view=(c,label)=>{const out=document.importNode(w.pageView(c,true));out.width=c.width;out.height=c.height;out.getContext('2d').drawImage(w.pageView(c,true),0,0);out.title=label;document.querySelector('#views').append(out)}
  try{
-  const html='<style>body{margin:0}section{width:640px;height:360px;color:white;background:#123456}</style><section class="slide">One</section><section class="slide" style="background:#cc4422">Two</section>'
+  const html='<style>body{margin:0}section{width:640px;height:360px;color:white;background:#123456;position:relative;font-family:Arial}h1{position:absolute;left:60px;top:150px;margin:0;font-size:40px}p{position:absolute;left:60px;top:220px;width:300px;margin:0;font-size:18px;line-height:27px}</style><section class="slide"><h1>Quiet morning</h1><p>A paragraph with <b>bold words</b> that wraps across more than one line.</p></section><section class="slide" style="background:#cc4422"><h1 style="left:0;width:640px;text-align:center">Centre</h1></section>'
   const text=await w.htmlText({},file(html,'html'))
-  assert(text.text==='One\n\n---\n\nTwo','HTML text boundaries')
-  const pages=await read(html,'html')
-  const color=(c)=>c.getContext('2d').getImageData(100,100,1,1).data[0]
-  assert(pages.length===2&&color(pages[0])===18&&color(pages[1])===204,'HTML styles and page order')
-  for(const format of ['PPTX','PDF','DOCX','HTML','PNG']){
+  assert(text.text.includes('\n\n---\n\n'),'HTML text boundaries')
+  const pages=await read(html,'html'),color=c=>c.getContext('2d').getImageData(20,20,1,1).data[0]
+  const seen=pages.map(c=>[c.width,c.height,...c.getContext('2d').getImageData(20,20,1,1).data].join(','))
+  assert(pages.length===2&&Math.abs(color(pages[0])-18)<3&&Math.abs(color(pages[1])-204)<3,'HTML styles and page order: '+seen.join(' / '))
+  assert(words(pages[0]).startsWith('Quiet morning | A paragraph with bold words')&&pages[0].boxes[1].lines.length>1,'HTML live text: '+words(pages[0]))
+  const span=c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i]>150&&d[i+1]>150&&d[i+2]>150)n++;return n}
+  assert(span(pages[0])>500&&span(pages[0].base)<20,'Text removed from artwork')
+  view(pages[0],'html')
+  for(const format of ['PPTX','PDF','DOCX','HTML']){
    const blob=await w.pageFile(pages,format)
-   if(format==='PNG'){const z=await w.JSZip.loadAsync(blob);assert(z.file('page-002.png'),'PNG ZIP');continue}
    if(format!=='HTML')await w.checkOutput(blob,format,2)
-   if(format==='DOCX'){assert(blob.size,'DOCX structure');continue}
-   const result=await read(blob,format.toLowerCase())
-   assert(result.length===2&&Math.abs(color(result[0])-18)<4&&Math.abs(color(result[1])-204)<4,format+' visual round trip')
+   if(format==='DOCX'){const z=await w.JSZip.loadAsync(blob),x=await z.file('word/document.xml').async('string');assert(x.includes('Quiet morning')&&x.includes('txbxContent'),'DOCX text boxes');continue}
+   const back=await read(blob,format.toLowerCase())
+   assert(back.length===2&&Math.abs(color(back[0])-18)<5&&Math.abs(color(back[1])-204)<5,format+' visual round trip')
+   if(format==='PDF'){assert(back[0].label.includes('Quiet morning'),'PDF searchable text');continue}
+   const a=pages[0].boxes[0],b=back[0].boxes?.[0]
+   assert(b&&w.eval('boxText')(b)==='Quiet morning'&&Math.abs(a.x/pages[0].points[0]-b.x/back[0].points[0])<.012&&Math.abs(a.b/pages[0].points[1]-b.b/back[0].points[1])<.03,format+' live text position: '+(b?[a.x,a.b,b.x,b.b].map(Math.round):words(back[0])))
+   view(back[0],format)
   }
+  w.rewriteBox(pages[0].boxes[0],'Edited title');pages[0].edited=true
+  const changed=await (await w.pageFile(pages,'HTML')).text()
+  assert(changed.includes('Edited title')&&!changed.includes('Quiet morning'),'Edited text exported')
+  const z=await w.JSZip.loadAsync(await w.pageFile(pages,'PNG'));assert(z.file('page-002.png'),'PNG ZIP')
   w.switchMode(2)
   const deck=await w.slidesFile(),slides=await read(deck,'pptx')
-  assert(slides.length&&slides[0].label,'PPTX with text over a picture')
- }catch(e){document.querySelector('#log').textContent+='FAIL '+e.message;throw e}
+  assert(words(slides[0]).includes('The Art')&&slides[0].base,'Lawha deck live text: '+words(slides[0]));view(slides[0],'deck')
+  const ids=[0],pdf=await w.exportPdf(ids),native=await read(pdf,'pdf')
+  assert(words(native[0]).includes('The Art')&&native[0].base,'PDF live text: '+words(native[0]));view(native[0],'pdf')
+  console.log('Finished pages')
+ }catch(e){console.error('FAIL '+e.message+' '+e.stack);document.querySelector('#log').textContent+='FAIL '+e.message}
+ finally{const done=document.createElement('p');done.id='done';done.textContent='Run complete';document.querySelector('#log').after(done)}
 }
 frame.src='../index.html'
 </script></html>

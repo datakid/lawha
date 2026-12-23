@@ -4,7 +4,7 @@ function addOutput(label,action){
  button.textContent=label;button.onclick=action;$('#files').append(button)
 }
 function fixedTarget(format){
- if(format==='XLSX')return notify('Switch to Edit & reflow to make a spreadsheet.')
+ if(format==='XLSX')return notify('Choose Text only to make a spreadsheet.')
  $('#target').value=format
  mode=format==='DOCX'?0:format==='PDF'?3:2
  all('nav button').forEach((b,i)=>{const on=['DOCX','','PPTX','PDF'][i]===format;b.classList.toggle('active',on);b.setAttribute('aria-pressed',on)})
@@ -16,7 +16,7 @@ function fixedTarget(format){
 }
 $('#target').onchange=e=>fixedTarget(e.target.value)
 function pageState(list,available,editable){
- fixedPages=list;document.body.classList.toggle('fixed',!!list)
+ fixedPages=list;panelPage=null;activeBox=null;document.body.classList.toggle('fixed',!!list)
  $('#workflow').hidden=!available
  $('#reflow').disabled=!editable
  $('#reflow').setAttribute('aria-pressed',!list)
@@ -100,16 +100,41 @@ async function capturePages(file,kind,job,progress){
  }
  if(kind==='pdf'){
   const pdf=await import('./lib/reader.mjs');pdf.GlobalWorkerOptions.workerSrc=new URL('lib/pdf.worker.min.mjs',document.baseURI).href
-  const task=pdf.getDocument({data:await file.arrayBuffer(),isEvalSupported:false,useSystemFonts:true})
+  let allow=()=>true,size=null
+  class PageSurfaces{
+   create(w,h){
+    const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h
+    const context=canvas.getContext('2d',{willReadFrequently:true})
+    watchText(context,(...glyph)=>canvas.width!==size?.width||canvas.height!==size?.height||allow(...glyph))
+    return {canvas,context}
+   }
+   reset(item,w,h){item.canvas.width=w;item.canvas.height=h}
+   destroy(item){item.canvas.width=item.canvas.height=0;item.canvas=item.context=null}
+  }
+  const task=pdf.getDocument({data:await file.arrayBuffer(),isEvalSupported:false,useSystemFonts:true,CanvasFactory:PageSurfaces})
   job.abort=()=>task.destroy().catch(()=>{})
   try{
    const doc=await task.promise
    for(let i=1;i<=doc.numPages;i++){
     check(i,doc.numPages)
-    const p=await doc.getPage(i),v=p.getViewport({scale:1}),scale=Math.min(2.5,2000/Math.max(v.width,v.height),Math.sqrt(52000000/doc.numPages/v.width/v.height)),viewport=p.getViewport({scale}),c=pageCanvas(viewport.width,viewport.height)
-    await p.render({canvasContext:c.getContext('2d'),viewport}).promise
-    const text=await p.getTextContent().then(data=>data.items.map(item=>item.str).join(' ')).catch(()=>'')
-    push(c,v.width,v.height,text);p.cleanup()
+    const p=await doc.getPage(i),v=p.getViewport({scale:1}),scale=Math.min(2.5,2000/Math.max(v.width,v.height),Math.sqrt(38000000/doc.numPages/v.width/v.height)),viewport=p.getViewport({scale}),c=pageCanvas(viewport.width,viewport.height)
+    const paint=async canvas=>{
+     const ctx=canvas.getContext('2d');size=canvas;watchText(ctx,(...glyph)=>allow(...glyph))
+     await p.render({canvasContext:ctx,viewport}).promise
+     delete ctx.fillText;delete ctx.strokeText
+    }
+    const glyphs=[];allow=(x,y,color)=>{glyphs.push({x,y,color});return true}
+    await paint(c)
+    const data=await p.getTextContent().catch(()=>null)
+    if(data){
+     const found=pdfBoxes(p,data,viewport,pdf.Util.transform,glyphs,scale)
+     if(found.boxes.length){
+      const base=pageCanvas(viewport.width,viewport.height)
+      allow=(x,y)=>!found.claimed.has(glyphKey(x,y));await paint(base)
+      c.base=base;c.boxes=found.boxes
+     }
+    }
+    push(c,v.width,v.height,data?.items.map(item=>item.str).join(' ')||'');p.cleanup()
    }
   }finally{await task.destroy().catch(()=>{})}
  }else if(['png','jpeg','jpg','webp'].includes(kind)){
@@ -133,6 +158,12 @@ async function capturePages(file,kind,job,progress){
      }
      return output
     }
+    const manifest=new DOMParser().parseFromString(await zip.file('[Content_Types].xml').async('string'),'application/xml')
+    const missing=Array.from(manifest.getElementsByTagNameNS('*','Override')).filter(el=>!zip.file(el.getAttribute('PartName').slice(1)))
+    if(missing.length){
+     missing.forEach(el=>el.remove());zip.file('[Content_Types].xml',new XMLSerializer().serializeToString(manifest))
+     data=await zip.generateAsync({type:'arraybuffer'})
+    }
    }
   }
   await inFrame(job,async(win,d)=>{
@@ -143,7 +174,7 @@ async function capturePages(file,kind,job,progress){
     nodes=Array.from(d.querySelectorAll('section.docx'))
    }else{
     viewer=win.pptxPreview.init(d.body,{width:1280,height:720,mode:'list'})
-    const model=await viewer.preview(new win.Uint8Array(data).buffer)
+    const model=await viewer.preview(new win.Uint8Array(new Uint8Array(data)).buffer)
     nodes=Array.from(d.querySelectorAll('.pptx-preview-slide-wrapper'))
     const lookup=new Map(model.slides.map((slide,i)=>[slide.name?.split('/').pop(),nodes[i]]))
     if(order.every(name=>name&&lookup.has(name)))nodes=order.map(name=>lookup.get(name))
@@ -155,7 +186,7 @@ async function capturePages(file,kind,job,progress){
     const r=el.getBoundingClientRect(),body=el===d.body
     return {el,w:Math.ceil(body?Math.max(d.documentElement.scrollWidth,1280):r.width),h:Math.ceil(body?Math.max(d.documentElement.scrollHeight,720):r.height)}
    })
-   const budget=Math.sqrt(51000000/boxes.reduce((s,b)=>s+b.w*b.h,0))
+   const budget=Math.sqrt(38000000/boxes.reduce((s,b)=>s+b.w*b.h,0))
    for(const [i,{el,w,h}] of boxes.entries()){
     check(i+1,nodes.length)
     if(!w||!h)throw new RangeError('A page has no visible area. Use static HTML with visible sections.')
@@ -164,10 +195,17 @@ async function capturePages(file,kind,job,progress){
     if(img?.matches('img[data-lawha]')&&el.children.length===1&&img.naturalWidth){
      c=pageCanvas(img.naturalWidth,img.naturalHeight);c.getContext('2d').drawImage(img,0,0)
     }else{
-     c=await win.html2canvas(el,{scale,width:w,height:h,logging:false,backgroundColor:'#fff',imageTimeout:4000,scrollX:0,scrollY:0})
+     const shot=async()=>{
+      const drawn=await win.html2canvas(el,{scale,width:w,height:h,logging:false,backgroundColor:'#fff',imageTimeout:4000,scrollX:0,scrollY:0})
+      const copy=pageCanvas(drawn.width,drawn.height);copy.getContext('2d').drawImage(drawn,0,0);drawn.width=drawn.height=0
+      return copy
+     }
+     const text=el.innerText.trim()||img?.alt||'',live=domText(el,win)
+     c=await shot();c.label=text
+     if(live.boxes.length){live.hide();c.base=await shot();c.boxes=live.boxes}
     }
     if(!c.width||!c.height)throw new RangeError('The page is too narrow or tall to preserve.')
-    push(c,w*.75,h*.75,el.innerText.trim()||img?.alt||'')
+    push(c,w*.75,h*.75,c.label||img?.alt||'')
    }
    viewer?.destroy()
   })
@@ -189,7 +227,36 @@ function editableWeb(){
  Array.from(view.children).forEach((svg,i)=>parts.push(`<section data-page="${i+1}">`,svg.outerHTML,'</section>'))
  parts.push('</body></html>');return new Blob(parts,{type:'text/html;charset=utf-8'})
 }
+function cleanWeb(){
+ const p=palettes[theme],inline=s=>inlineRuns(s).map(r=>r.bold?`<strong>${xml(r.text)}</strong>`:xml(r.text)).join('')
+ let body='',title=importedFile.replace(/\.[^.]+$/,'')
+ if(mode===1){
+  const width=rows.reduce((n,r)=>Math.max(n,r.length),1)
+  const line=(r,tag)=>`<tr>${Array.from({length:width},(_,j)=>`<${tag} dir="auto">${xml(r[j]||'').replaceAll('\n','<br>')}</${tag}>`).join('')}</tr>`
+  const data=opt.header?rows.slice(1):rows
+  body=`<div class="table"><table>${opt.header?`<thead>${line(rows[0],'th')}</thead>`:''}<tbody>${data.map(r=>line(r,'td')).join('')}</tbody></table></div>`
+ }else body=sections().filter(Boolean).map((block,i)=>{
+  let out='',list=''
+  const close=()=>{if(list)out+=`</${list}>`;list=''}
+  block.split('\n').map(s=>s.trim()).forEach((s,j)=>{
+   if(!s)return
+   const head=s.match(/^(#{1,6})\s+(.+)/),bullet=s.match(/^[-*•]\s+(.+)/),number=s.match(/^(\d+)[.)]\s+(.+)/)
+   if(head||!j&&(mode===2||!i)&&!bullet){
+    close();const text=head?head[2]:s,level=head&&head[1].length>1?Math.min(6,head[1].length):i||j?2:1
+    title||=text.replaceAll('**','');out+=`<h${level} dir="auto">${inline(text)}</h${level}>`;return
+   }
+   const kind=bullet?'ul':number?'ol':''
+   if(kind!==list){close();if(kind)out+=kind==='ol'?`<ol start="${number[1]}">`:'<ul>';list=kind}
+   out+=kind?`<li dir="auto">${inline(bullet?bullet[1]:number[2])}</li>`:`<p dir="auto">${inline(s)}</p>`
+  })
+  close();return `<section>${out}</section>`
+ }).join('\n')
+ return new Blob([`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(title||'Lawha')}</title><style>body{margin:0;background:${p[1]};color:${p[2]};font:18px/1.65 Arial,sans-serif}main{max-width:${mode===1?'72rem':'42rem'};margin:auto;padding:clamp(1.5rem,6vw,5rem) 1.25rem}section+section{margin-top:3.5rem}h1,h2,h3,h4,h5,h6{font-family:Georgia,serif;line-height:1.15;margin:1.6em 0 .5em}h1{font-size:clamp(2.2rem,7vw,3.6rem);margin-top:0}h2{font-size:1.8rem}section>:first-child{margin-top:0}p,ul,ol{margin:0 0 1em}li{margin:.35em 0}.table{overflow:auto}table{border-collapse:collapse;width:100%}th,td{padding:.6em .8em;text-align:start;border-bottom:1px solid ${p[4]}}</style></head><body><main>\n${body}\n</main></body></html>`],{type:'text/html;charset=utf-8'})
+}
 async function pageFile(list,f){
+ const live=liveText&&list.some(c=>c.boxes?.length)
+ if(live&&f!=='PNG')return {HTML:liveWeb,PPTX:liveDeck,PDF:livePdf,DOCX:liveWord}[f](list)
+ list=list.map(c=>{const view=pageView(c,!!c.edited);if(view!==c){view.points=c.points;view.label=layoutText([c])}return view})
  if(f==='HTML')return webFile(list)
  if(f==='PNG'){
   const zip=new JSZip()
@@ -214,17 +281,17 @@ async function pageFile(list,f){
  }
  return deck.write({outputType:'blob'})
 }
-async function pageDownload(f){
+async function pageDownload(f,plain=false){
  if(exporting||!pages.length)return
  exporting=true;notify('Preparing '+f+'…')
  try{
   const vector=!fixedPages&&f==='HTML'
-  if(vector&&pages.length>120)throw new RangeError('Split your HTML export into parts of up to 120 pages.')
+  if(vector&&!plain&&pages.length>120)throw new RangeError('Split your HTML export into parts of up to 120 pages.')
   const list=fixedPages||(vector?pages:pages.map((p,i)=>{
    if(pages.length*paperW*paperH>56000000)throw new RangeError('Split the file into smaller parts for image export.')
    const c=document.createElement('canvas');draw(c,i);c.points=[paperW/2,paperH/2];c.label=composition(i).lines.map(l=>l.t).join('\n');return c
   }))
-  const blob=vector?editableWeb():await pageFile(list,f)
+  const blob=plain?cleanWeb():vector?editableWeb():await pageFile(list,f)
   if(!['HTML','PNG'].includes(f))await checkOutput(blob,f,list.length)
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(importedFile.replace(/\.[^.]+$/,'')||'Lawha')+'.'+(f==='PNG'?'zip':f.toLowerCase());document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);notify(f+' ready')
  }catch(e){notify(e instanceof RangeError?e.message:'Could not create '+f+'. Try a smaller file.')}finally{exporting=false}

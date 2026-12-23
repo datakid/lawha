@@ -14,6 +14,8 @@ frame.onload=async()=>{
   await d.fonts.ready
   for(const width of [1280,820,390,360,320]){
    frame.width=width;await wait(80)
+   const wide=[...d.querySelectorAll('header,.bar,#tools')].filter(e=>e.clientWidth&&e.scrollWidth>e.clientWidth+1).map(e=>(e.id||e.parentElement.className||e.tagName)+' '+e.scrollWidth+'>'+e.clientWidth)
+   if(wide.length||d.documentElement.scrollWidth>width)console.log('Wide at '+width+': '+d.documentElement.scrollWidth+' '+wide.join(', '))
    check(d.documentElement.scrollWidth<=width&&[...d.querySelectorAll('header,.bar,#tools')].filter(e=>e.clientWidth).every(e=>e.scrollWidth<=e.clientWidth+1),'Fit '+width)
   }
   frame.width=390

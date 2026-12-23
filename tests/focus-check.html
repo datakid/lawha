@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Lawha focus checks</title><style>body{margin:0}iframe{display:block;border:0;width:100vw;height:100vh}</style><iframe title="Lawha workspace"></iframe><script>
+const frame=document.querySelector('iframe'),assert=(ok,label)=>console.log((ok?'PASS ':'FAIL ')+label)
+frame.onload=async()=>{
+ const w=frame.contentWindow,d=frame.contentDocument
+ try{
+  const deck=await w.cleanWeb().text()
+  assert((deck.match(/<section>/g)||[]).length===5&&deck.includes('<h1')&&deck.includes('<ul><li'),'Clean slides HTML')
+  w.switchMode(1);const table=await w.cleanWeb().text()
+  assert(table.includes('<th dir="auto">Region</th>')&&table.includes('<td dir="auto">42000</td>'),'Clean table HTML')
+  w.switchMode(0);const page=await w.cleanWeb().text()
+  assert(page.includes('Daily practices</h2>'),'Clean document HTML')
+  w.switchMode(2);d.querySelector('#focus').click()
+  assert(d.body.classList.contains('focus')&&!d.querySelector('#peek').hidden,'Focus mode')
+ }catch(e){console.error('FAIL '+e.stack)}
+ document.body.dataset.done=1
+}
+frame.src='../index.html'
+</script></html>

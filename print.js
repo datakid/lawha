@@ -28,7 +28,7 @@ function composition(i){
  return {boxes,lines,slide}
 }
 function draw(canvas,i,bg=false,small=false){
- if(fixedPages){const source=fixedPages[i],k=small?Math.min(256/source.width,144/source.height):1;canvas.width=small?256:source.width;canvas.height=small?144:source.height;const w=source.width*k,h=source.height*k;canvas.getContext('2d').drawImage(source,(canvas.width-w)/2,(canvas.height-h)/2,w,h);return}
+ if(fixedPages){const source=fixedPages[i],k=small?Math.min(256/source.width,144/source.height):1;canvas.width=small?256:source.width;canvas.height=small?144:source.height;const w=source.width*k,h=source.height*k;const x=canvas.getContext('2d'),live=showsText(source);x.translate((canvas.width-w)/2,(canvas.height-h)/2);x.drawImage(live?source.base:source,0,0,w,h);if(live)paintText(x,source,w/source.points[0]);return}
  const k=small?Math.min(256/paperW,144/paperH):1
  canvas.width=small?256:Math.round(paperW);canvas.height=small?144:Math.round(paperH)
  const c=canvas.getContext('2d'),{boxes,lines,slide}=composition(i)
@@ -128,7 +128,7 @@ function preparePrint(ids,out=$('#printout')){
  for(const i of ids){
   if(fixedPages){
    const root=node('svg',{viewBox:`0 0 ${pw} ${ph}`,width:'100%',height:'100%'},out)
-   node('image',{href:fixedPages[i].toDataURL(),x:0,y:0,width:pw,height:ph},root);continue
+   node('image',{href:pageView(fixedPages[i]).toDataURL(),x:0,y:0,width:pw,height:ph},root);continue
   }
   const root=node('svg',{viewBox:`0 0 ${paperW} ${paperH}`,width:'100%',height:'100%'},out)
   const {boxes,slide,lines}=composition(i)
